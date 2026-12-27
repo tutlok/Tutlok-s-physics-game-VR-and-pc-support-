@@ -21,6 +21,7 @@ body{margin:0;overflow:hidden;font-family:system-ui,sans-serif}
 <div id="help"><b>VR-стройка онлайн</b><br>
 Ник: <input id="nick" maxlength="16" size="14"><br>
 <input id="yturl" placeholder="ссылка YouTube для бумбокса" size="28"> <button id="ytgo">Включить</button><br>
+Ссылка YouTube: <input id="tvurl" size="18"> <button id="tvgo">На экран</button><br>
 <button id="host">Создать комнату</button><br>
 <input id="code" placeholder="код комнаты" size="10"> <button id="join">Войти</button>
 <div id="status">Можно играть и одному.</div>
@@ -30,6 +31,7 @@ VR: курок или боковая взять, стики ходьба и по
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import {VRButton} from 'three/addons/webxr/VRButton.js';
+import {CSS3DRenderer,CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
 const V=THREE.Vector3, Q=THREE.Quaternion, $=id=>document.getElementById(id);
 const cfg={master:100,tv:80,steps:60,sens:100,speed:100,turn:30,dot:1,shadows:1,grass:1,music:70,skin:0,nick:'Игрок'+(100+Math.random()*900|0)};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('vrbuild-cfg')))}catch{}
@@ -37,7 +39,7 @@ const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9fd0ee);
 const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,100);
 camera.position.y=1.6; camera.rotation.order='YXZ';
 const rig=new THREE.Group(); rig.add(camera); scene.add(rig);
-const renderer=new THREE.WebGLRenderer({antialias:true});
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
 renderer.setSize(innerWidth,innerHeight); renderer.xr.enabled=true;
 document.body.append(renderer.domElement,VRButton.createButton(renderer));
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
@@ -492,6 +494,44 @@ function collide(){
     }
   }
 }
+// YouTube-телевизор: ролик лежит за холстом, экран в мире прозрачный
+const css=new CSS3DRenderer(), cssScene=new THREE.Scene();
+css.setSize(innerWidth,innerHeight); css.domElement.style.cssText+=';position:fixed;left:0;top:0;z-index:-1';
+document.body.append(css.domElement); addEventListener('resize',()=>css.setSize(innerWidth,innerHeight));
+const frame=document.createElement('iframe'); frame.style.cssText='width:640px;height:360px;border:0';
+frame.allow='autoplay; encrypted-media'; frame.referrerPolicy='strict-origin-when-cross-origin';
+const web=new CSS3DObject(frame); web.position.set(3.8,1.3,-2.34); web.scale.setScalar(1.6/640); web.visible=false; cssScene.add(web);
+const card=text=>{const c=document.createElement('canvas');c.width=640;c.height=360;const x=c.getContext('2d');x.fillStyle='#101418';x.fillRect(0,0,640,360);
+  x.fillStyle='#fff';x.font='32px sans-serif';x.textAlign='center';x.fillText(text,320,190);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({map:t,toneMapped:false,fog:false})};
+const idle=card('YouTube: вставьте ссылку слева'), vrCard=card('YouTube виден только на ПК'), hole=new THREE.MeshBasicMaterial({color:0,opacity:0,blending:THREE.NoBlending,fog:false});
+const big=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.9),idle); big.position.set(3.8,1.3,-2.34); scene.add(big);
+for(const [w,h,d,y] of [[1.76,1.06,.1,1.3],[.12,.77,.1,.385]]){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:0x15171a}));m.position.set(3.8,y,-2.4);scene.add(m);
+  world.addBody(new CANNON.Body({mass:0,shape:new CANNON.Box(new CANNON.Vec3(w/2,h/2,d/2)),position:new CANNON.Vec3(3.8,y,-2.4)}));
+}
+let tube='', tubeTick=0;
+function setTube(id){
+  if(!/^([\w-]{11})?$/.test(id)||id===tube)return; tube=id;
+  frame.src=`https://www.youtube.com/embed/${id}?autoplay=1&loop=1&playlist=${id}&enablejsapi=1&playsinline=1`;
+}
+$('tvgo').onclick=()=>{
+  const id=$('tvurl').value.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/)?.[1];
+  if(!id){$('status').textContent='Не похоже на ссылку YouTube.';return}
+  command('tvyt',mine,id); $('tvgo').blur();
+};
+function drawTube(dt){
+  const vr=renderer.xr.isPresenting;
+  if(vr&&tube&&frame.src!=='about:blank')frame.src='about:blank';
+  web.visible=!!tube&&!vr; css.domElement.style.display=web.visible?'':'none';
+  big.material=!tube?idle:vr?vrCard:hole;
+  if(!web.visible)return;
+  css.render(cssScene,camera);
+  if((tubeTick+=dt)>.5){tubeTick=0;
+    const d=camera.getWorldPosition(new V()).distanceTo(big.position), volume=Math.round(cfg.tv*cfg.master/100*Math.max(0,1-d/12));
+    for(const [func,args] of [['unMute',[]],['setVolume',[volume]]])frame.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}),'https://www.youtube.com');
+  }
+}
+renderer.xr.addEventListener('sessionend',()=>{const id=tube;tube='';setTube(id)});
 function localState(dt){
   const vr=renderer.xr.isPresenting;
   if(!vr){
@@ -589,6 +629,7 @@ const status=t=>$('status').textContent=t;
 function command(c,from=mine,n){
   if(!isHost){conn?.open&&conn.send({c,n});return}
   if(c==='tune')setTune(n);
+  else if(c==='tvyt')setTube(n);
   else if(c==='break')smash(n);
   else if(c==='reset'){reset();[...broken].forEach(repair)}
   else if(from&&items.size<170){const p=from.hands[1].p;add('brick',p[0],p[1]+.2,p[2])}
@@ -625,7 +666,7 @@ $('join').onclick=()=>{
     conn.on('open',()=>{isHost=false;grips.clear();[...items.values()].forEach(drop);status('Вы в комнате.')});
     conn.on('close',()=>status('Хозяин вышел. Обновите страницу.'));
     conn.on('data',d=>{
-      setTune(d.y||''); offsets=d.k; if(d.w!==seed)plant(d.w);
+      setTune(d.y||''); setTube(d.q||''); offsets=d.k; if(d.w!==seed)plant(d.w);
       d.b.forEach(smash); [...broken].filter(n=>!d.b.includes(n)).forEach(repair);
       const ids=new Set();
       for(const [id,type,...n] of d.i){
@@ -659,11 +700,12 @@ renderer.setAnimationLoop(()=>{
     if(!isHost)conn.open&&conn.send({s:mine});
     else if(guests.size){
       const r=n=>Math.round(n*1000)/1000;
-      const msg={y:tune,k:offsets,w:seed,b:[...broken],i:[...items.values()].map(o=>[o.id,o.type,...o.mesh.position.toArray().map(r),...o.mesh.quaternion.toArray().map(r)]),
+      const msg={q:tube,y:tune,k:offsets,w:seed,b:[...broken],i:[...items.values()].map(o=>[o.id,o.type,...o.mesh.position.toArray().map(r),...o.mesh.quaternion.toArray().map(r)]),
         p:[['host',mine],...[...others].map(([id,o])=>[id,o.s])]};
       guests.forEach(c=>c.open&&c.send(msg));
     }
   }
+  drawTube(dt);
   renderer.render(scene,camera);
 });
 </script>
