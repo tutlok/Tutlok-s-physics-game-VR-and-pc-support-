@@ -17,8 +17,10 @@ body{margin:0;overflow:hidden;font-family:system-ui,sans-serif}
 <body>
 <div id="dot" style="position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-4px;border-radius:50%;background:#fff;border:1px solid #000;pointer-events:none"></div>
 <div id="menu" style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;background:#fff;color:#222;padding:16px 20px;border-radius:8px;min-width:300px"></div>
+<div style="position:fixed;right:8px;bottom:8px;z-index:2"><div id="yt"></div></div>
 <div id="help"><b>VR-стройка онлайн</b><br>
 Ник: <input id="nick" maxlength="16" size="14"><br>
+<input id="yturl" placeholder="ссылка YouTube для бумбокса" size="28"> <button id="ytgo">Включить</button><br>
 <button id="host">Создать комнату</button><br>
 <input id="code" placeholder="код комнаты" size="10"> <button id="join">Войти</button>
 <div id="status">Можно играть и одному.</div>
@@ -29,7 +31,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import {VRButton} from 'three/addons/webxr/VRButton.js';
 const V=THREE.Vector3, Q=THREE.Quaternion, $=id=>document.getElementById(id);
-const cfg={master:100,tv:80,steps:60,sens:100,speed:100,turn:30,dot:1,shadows:1,grass:1,skin:0,nick:'Игрок'+(100+Math.random()*900|0)};
+const cfg={master:100,tv:80,steps:60,sens:100,speed:100,turn:30,dot:1,shadows:1,grass:1,music:70,skin:0,nick:'Игрок'+(100+Math.random()*900|0)};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('vrbuild-cfg')))}catch{}
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9fd0ee);
 const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,100);
@@ -57,7 +59,7 @@ Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8});sun.shadow.bi
 floor.receiveShadow=true; floor.material.map=noise.clone(); floor.material.map.wrapS=floor.material.map.wrapT=THREE.RepeatWrapping; floor.material.map.repeat.set(80,80);
 scene.fog=new THREE.Fog(0x9fd0ee,25,70);
 // предметы: размеры, цвет, масса
-const TYPES={brick:[.25,.12,.12,0xb5482f,1],plank:[1,.05,.18,0xc89b5a,1.5],crate:[.3,.3,.3,0xd9a441,2],ball:[.1,0xe8e04a,.5],barrel:[.25,.7,0x2f6f8f,5],book:[.22,.05,.16,0x2f5d8a,.4],box:[.4,.25,.3,0xa67c52,1],log:[.8,.16,.16,0x6b4a2b,3],tv:[.8,.55,.4,0x4a2c1c,6],plug:[.12,.1,.14,0xeeeeee,.2],pillow:[.45,.12,.3,0xc9d6e8,.3],table:[.9,.06,.6,0x8a5a30,4],chair:[.42,.05,.42,0x9a6a3a,2]};
+const TYPES={brick:[.25,.12,.12,0xb5482f,1],plank:[1,.05,.18,0xc89b5a,1.5],crate:[.3,.3,.3,0xd9a441,2],ball:[.1,0xe8e04a,.5],barrel:[.25,.7,0x2f6f8f,5],book:[.22,.05,.16,0x2f5d8a,.4],box:[.4,.25,.3,0xa67c52,1],log:[.8,.16,.16,0x6b4a2b,3],tv:[.8,.55,.4,0x4a2c1c,6],plug:[.12,.1,.14,0xeeeeee,.2],boombox:[.62,.3,.18,0x2b2d33,2],pillow:[.45,.12,.3,0xc9d6e8,.3],table:[.9,.06,.6,0x8a5a30,4],chair:[.42,.05,.42,0x9a6a3a,2]};
 const items=new Map(); let nextId=1;
 function make(id,type,x,y,z){
   const t=TYPES[type]; let m,shape,mass;
@@ -80,6 +82,13 @@ function make(id,type,x,y,z){
   }
   const body=new CANNON.Body({mass,shape,position:new CANNON.Vec3(x,y,z),angularDamping:.1});
   if(type==='tv')screen(m);
+  if(type==='boombox'){
+    for(const x of [-.2,.2]){const sp=mesh(new THREE.CylinderGeometry(.095,.095,.02,24),0x0d0d0d,m);sp.rotation.x=Math.PI/2;sp.position.set(x,-.02,.095);
+      mesh(new THREE.TorusGeometry(.095,.012,8,24),0xb8bcc4,m).position.set(x,-.02,.102)}
+    mesh(new THREE.BoxGeometry(.13,.07,.02),0x7fd4c1,m).position.set(0,.06,.095);
+    for(const x of [-.2,.2])mesh(new THREE.BoxGeometry(.03,.08,.03),0xb8bcc4,m).position.set(x,.19,0);
+    mesh(new THREE.BoxGeometry(.43,.03,.03),0xb8bcc4,m).position.set(0,.23,0);
+  }
   if(type==='plug')for(const x of [-.025,.025])mesh(new THREE.BoxGeometry(.012,.012,.05),0xc0a050,m).position.set(x,0,-.09);
   if(type==='table'||type==='chair'||type==='tv'){
     const leg={table:.55,chair:.4,tv:.35}[type], part=(w,h,d,x,y,z)=>{mesh(new THREE.BoxGeometry(w,h,d),t[3],m).position.set(x,y,z);body.addShape(new CANNON.Box(new CANNON.Vec3(w/2,h/2,d/2)),new CANNON.Vec3(x,y,z))};
@@ -95,7 +104,7 @@ const grips=new Map(); // кто что держит (только у хозяи
 function reset(){
   grips.clear(); [...items.values()].forEach(drop);
   for(let r=0;r<5;r++)for(let i=0;i<4;i++)add('brick',-1.6+i*.27+(r%2)*.13,.06+r*.121,-1.4);
-  add('barrel',.3,.36,-1.6); add('barrel',1,.36,-1.3);
+  add('boombox',-.9,.16,-.8); add('barrel',.3,.36,-1.6); add('barrel',1,.36,-1.3);
   for(let i=0;i<4;i++){add('plank',1.5,.03+i*.051,-.3);add('crate',-1.5,.15+i*.301,-.2)}
   for(let i=0;i<3;i++)add('ball',-.3+i*.3,.1,-1);
   for(const [hx,hz] of houses){ // вещи в домах
@@ -282,6 +291,35 @@ function step(a,pos){
   a.voice.setBuffer(stepSounds[Math.random()*stepSounds.length|0]); a.voice.setVolume(volume); a.voice.play();
 }
 
+// бумбокс: официальный плеер YouTube, по кругу
+let tune='', player=null, ytReady=false;
+window.onYouTubeIframeAPIReady=()=>{ytReady=true;startTune()};
+function startTune(){
+  if(!ytReady)return;
+  if(!tune){player?.stopVideo?.();return}
+  if(player){player.loadVideoById?.(tune);return}
+  player=new YT.Player('yt',{width:240,height:200,videoId:tune,playerVars:{autoplay:1,playsinline:1},events:{
+    onReady:e=>{e.target.loadVideoById(tune)},
+    onStateChange:e=>{if(e.data===YT.PlayerState.ENDED){e.target.seekTo(0);e.target.playVideo()}},
+    onError:()=>status('Это видео нельзя проиграть на сторонних сайтах.')}});
+}
+function setTune(id){
+  if(id===tune||!/^([\w-]{11})?$/.test(id))return; tune=id;
+  if(!window.YT&&!$('ytapi')){const t=document.createElement('script');t.id='ytapi';t.src='https://www.youtube.com/iframe_api';document.head.append(t)}
+  startTune();
+}
+$('ytgo').onclick=()=>{
+  const text=$('yturl').value.trim(), id=text?(text.match(/(?:youtu\.be\/|[?&]v=|shorts\/|embed\/|live\/)([\w-]{11})/)?.[1]??null):'';
+  if(id===null)return status('Не похоже на ссылку YouTube.');
+  command('tune',mine,id); $('ytgo').blur();
+};
+function music(){
+  if(!player?.setVolume)return;
+  const box=[...items.values()].find(o=>o.type==='boombox'), d=box?camera.getWorldPosition(new V()).distanceTo(box.mesh.position):99;
+  const v=Math.round(cfg.music*cfg.master/100*Math.max(0,1-d/25));
+  if(v!==player.lastVolume){player.lastVolume=v;player.setVolume(v)}
+}
+
 // настройки: меню на M и панель в VR
 const SKINS=[ // рубашка, кожа, штаны, головной убор
   {name:'Синий',shirt:0x3a7bd5,skin:0xe0ac85,pants:0x33405c},
@@ -292,7 +330,7 @@ const SKINS=[ // рубашка, кожа, штаны, головной убор
   {name:'Орк',shirt:0x6b4a2b,skin:0x6f9a45,pants:0x3d2b1f},
   {name:'Лесник',shirt:0x2f7d4f,skin:0x8d5a3b,pants:0x5a4632,hat:0x2f5d3a}];
 const OPTIONS=[['master','Общая громкость',10,0,100],['tv','Телевизор',10,0,100],['steps','Шаги',10,0,100],['sens','Чувствительность мыши',10,30,250],
-  ['speed','Скорость ходьбы',10,50,200],['turn','Поворот в VR, градусы',15,15,90],['dot','Точка прицела',1,0,1],['shadows','Тени',1,0,1],['grass','Трава',1,0,1],['skin','Скин',1,0,SKINS.length-1]];
+  ['speed','Скорость ходьбы',10,50,200],['turn','Поворот в VR, градусы',15,15,90],['dot','Точка прицела',1,0,1],['shadows','Тени',1,0,1],['grass','Трава',1,0,1],['music','Бумбокс',10,0,100],['skin','Скин',1,0,SKINS.length-1]];
 const label=(k,max)=>k==='skin'?SKINS[cfg.skin].name:max===1?(cfg[k]?'вкл':'выкл'):String(cfg[k]);
 const canvas=document.createElement('canvas');canvas.width=640;canvas.height=64*(OPTIONS.length+1);
 const panelMap=new THREE.CanvasTexture(canvas);panelMap.colorSpace=THREE.SRGBColorSpace;
@@ -550,7 +588,8 @@ let peer, conn, isHost=true, mine=null; const guests=new Map();
 const status=t=>$('status').textContent=t;
 function command(c,from=mine,n){
   if(!isHost){conn?.open&&conn.send({c,n});return}
-  if(c==='break')smash(n);
+  if(c==='tune')setTune(n);
+  else if(c==='break')smash(n);
   else if(c==='reset'){reset();[...broken].forEach(repair)}
   else if(from&&items.size<170){const p=from.hands[1].p;add('brick',p[0],p[1]+.2,p[2])}
 }
@@ -586,7 +625,7 @@ $('join').onclick=()=>{
     conn.on('open',()=>{isHost=false;grips.clear();[...items.values()].forEach(drop);status('Вы в комнате.')});
     conn.on('close',()=>status('Хозяин вышел. Обновите страницу.'));
     conn.on('data',d=>{
-      offsets=d.k; if(d.w!==seed)plant(d.w);
+      setTune(d.y||''); offsets=d.k; if(d.w!==seed)plant(d.w);
       d.b.forEach(smash); [...broken].filter(n=>!d.b.includes(n)).forEach(repair);
       const ids=new Set();
       for(const [id,type,...n] of d.i){
@@ -613,14 +652,14 @@ renderer.setAnimationLoop(()=>{
     plugs(); world.step(dt);
     items.forEach(o=>{o.mesh.position.copy(o.body.position);o.mesh.quaternion.copy(o.body.quaternion)});
   }
-  others.forEach((o,id)=>{pose(o.a,shown(id,o.s));o.tag.position.copy(o.a.head.position).y+=.35}); wires(); mow(); dots();
+  others.forEach((o,id)=>{pose(o.a,shown(id,o.s));o.tag.position.copy(o.a.head.position).y+=.35}); wires(); mow(); dots(); music();
   timer+=dt;
   if(timer>.05){
     timer=0;
     if(!isHost)conn.open&&conn.send({s:mine});
     else if(guests.size){
       const r=n=>Math.round(n*1000)/1000;
-      const msg={k:offsets,w:seed,b:[...broken],i:[...items.values()].map(o=>[o.id,o.type,...o.mesh.position.toArray().map(r),...o.mesh.quaternion.toArray().map(r)]),
+      const msg={y:tune,k:offsets,w:seed,b:[...broken],i:[...items.values()].map(o=>[o.id,o.type,...o.mesh.position.toArray().map(r),...o.mesh.quaternion.toArray().map(r)]),
         p:[['host',mine],...[...others].map(([id,o])=>[id,o.s])]};
       guests.forEach(c=>c.open&&c.send(msg));
     }
