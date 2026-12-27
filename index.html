@@ -436,6 +436,24 @@ function move(x,z,dt){
   const f=camera.getWorldDirection(new V()).setY(0).normalize();
   rig.position.addScaledVector(f,-z*.02*cfg.speed*dt).addScaledVector(new V(-f.z,0,f.x),x*.02*cfg.speed*dt);
 }
+// игрок не проходит сквозь стены, окна и деревья
+function collide(){
+  const R=.3, feet=rig.position.y;
+  for(let pass=0;pass<2;pass++){
+    rig.updateMatrixWorld(true); const head=camera.getWorldPosition(new V());
+    for(const b of world.bodies){
+      if(b.type!==CANNON.Body.STATIC)continue;
+      const sh=b.shapes[0], e=sh.halfExtents, hx=e?e.x:0, hz=e?e.z:0, hy=e?e.y:sh.height/2, r=e?R:R+sh.radiusTop;
+      if(hy===undefined||isNaN(hy)||b.position.y+hy<feet+.25||b.position.y-hy>head.y)continue;
+      const dx=head.x-b.position.x, dz=head.z-b.position.z;
+      let nx=dx-THREE.MathUtils.clamp(dx,-hx,hx), nz=dz-THREE.MathUtils.clamp(dz,-hz,hz), d=Math.hypot(nx,nz);
+      if(d>=r)continue;
+      if(d>1e-4){const k=(r-d)/d;rig.position.x+=nx*k;rig.position.z+=nz*k;head.x+=nx*k;head.z+=nz*k}
+      else if(hx-Math.abs(dx)<hz-Math.abs(dz)){const k=(Math.sign(dx)||1)*(hx+r)-dx;rig.position.x+=k;head.x+=k}
+      else{const k=(Math.sign(dz)||1)*(hz+r)-dz;rig.position.z+=k;head.z+=k}
+    }
+  }
+}
 function localState(dt){
   const vr=renderer.xr.isPresenting;
   if(!vr){
@@ -465,7 +483,7 @@ function localState(dt){
     if(h.src.handedness==='right'){if(hit(4))command('brick');if(hit(5))command('reset')}
     h.prev=b;
   }
-  rig.updateMatrixWorld(true);
+  collide(); rig.updateMatrixWorld(true);
   const hp=camera.getWorldPosition(new V()), hq=camera.getWorldQuaternion(new Q());
   const hands=[0,1].map(i=>{
     if(vr){
