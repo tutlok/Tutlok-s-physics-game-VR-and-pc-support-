@@ -109,115 +109,55 @@ function reset(){
   add('boombox',-.9,.16,-.8); add('barrel',.3,.36,-1.6); add('barrel',1,.36,-1.3);
   for(let i=0;i<4;i++){add('plank',1.5,.03+i*.051,-.3);add('crate',-1.5,.15+i*.301,-.2)}
   for(let i=0;i<3;i++)add('ball',-.3+i*.3,.1,-1);
-  for(const [hx,hz] of houses){ // вещи в домах
-    add('tv',hx+.9,.65,hz-1.4); add('plug',hx+.5,.1,hz-.8); add('table',hx-1.2,.6,hz-.8); add('chair',hx-1.2,.45,hz+.1); add('chair',hx+1.4,.45,hz-1);
-    const pool=['book','book','box','log','pillow','ball','crate','log'];
-    for(let i=0;i<9;i++)add(pool[Math.random()*pool.length|0],hx+Math.random()*3.6-1.8,.8+i*.2,hz+Math.random()*2.6-1.3);
+  for(const [hx,hz,hw,hd,floors,sx,type] of houses){ // вещи в домах, на каждом этаже
+    add('tv',sx+(type===0?.6:.9),.65,hz-hd+.6); add('plug',sx+.3,.1,hz-hd+1.3);
+    const pool=['book','book','box','log','pillow','ball','crate'];
+    for(let f=0;f<floors;f++){
+      const y=f*F;
+      if(type){add('table',hx-hw*.5,y+.6,hz+hd*.1);add('chair',hx+hw*.55,y+.45,hz+hd*.2)}
+      add('chair',hx-hw*.5,y+.45,hz+hd*.55);
+      const back=type===3?hd-1.7:hd-.6;
+      for(let i=0;i<(type?6:3);i++)add(pool[Math.random()*pool.length|0],hx+(Math.random()*2-1)*(hw-.6),y+.8+i*.2,hz-back+Math.random()*(back+hd-.6));
+    }
   }
 }
-
-// телевизор, розетки, провода
-const video=document.createElement('video'); video.src='duck.mp4'; video.loop=true; video.playsInline=true; video.preload='auto';
-let tvSound;
-const film=new THREE.VideoTexture(video); film.colorSpace=THREE.SRGBColorSpace;
-const onMat=new THREE.MeshBasicMaterial({map:film,toneMapped:false}), offMat=new THREE.MeshStandardMaterial({color:0x6b7378,roughness:.15,metalness:.4});
-const startVideo=()=>{
-  if(!tvSound){tvSound=voice(1.5);tvSound.setMediaElementSource(video);tvSound.setVolume(0)}
-  listener.context.resume();if(video.paused)video.play().catch(()=>{})};
-addEventListener('pointerdown',startVideo); renderer.xr.addEventListener('sessionstart',startVideo);
-function screen(m){
-  const front=(w,h,c,x,y,z=.202)=>{const p=mesh(new THREE.BoxGeometry(w,h,.012),c,m);p.position.set(x,y,z);return p};
-  front(.56,.46,0x111111,-.09,0);
-  const sc=new THREE.Mesh(new THREE.PlaneGeometry(.52,.41),offMat); sc.position.set(-.09,0,.21); m.add(sc); m.userData.screen=sc;
-  front(.15,.19,0x241308,.29,.14); for(let i=0;i<8;i++)front(.008,.18,0x6b4a30,.23+i*.017,.14,.21);
-  front(.13,.27,0xc9c5b8,.29,-.11); for(let i=0;i<4;i++){front(.1,.006,0x222222,.29,-.01-i*.025,.21);front(.015,.018,0x222222,.26+i*.02,-.01-i*.025,.215)}
-  for(let i=0;i<3;i++)front(.027,.035,0x333333,.258+i*.032,-.14,.213); front(.035,.018,0xc0392b,.32,-.22,.213);
-}
-function socket(x,y,z){
-  deco(mesh(new THREE.BoxGeometry(.18,.18,.03),0xf4f4f0)).position.set(x,y,z);
-  for(const d of [-.025,.025])deco(mesh(new THREE.SphereGeometry(.014,8,6),0x111111)).position.set(x+d,y,z+.015);
-  deco(mesh(new THREE.BoxGeometry(.015,1.4,.015),0x222222)).position.set(x,y+.79,z-.005);
-  deco(mesh(new THREE.BoxGeometry(2.4,.015,.015),0x222222)).position.set(x-1.2,y+1.49,z-.005);
-  sockets.push(new V(x,y,z+.085));
-}
-const cables=new Map();
-function wires(){
-  let near=99, source=null; const head=camera.getWorldPosition(new V());
-  for(const o of items.values()){
-    if(o.type!=='plug')continue; const tv=items.get(o.id-1); if(!tv)continue;
-    const a=new V(0,-.15,-.21).applyQuaternion(tv.mesh.quaternion).add(tv.mesh.position), b=o.mesh.position;
-    const on=sockets.some(p=>p.distanceTo(b)<.04); tv.mesh.userData.screen.material=on?onMat:offMat;
-    if(on&&head.distanceTo(tv.mesh.position)<near){near=head.distanceTo(tv.mesh.position);source=tv.mesh.position}
-    let c=cables.get(o.id);
-    if(!c){c={m:mesh(new THREE.BufferGeometry(),0x151515,scene),key:''};cables.set(o.id,c)}
-    const key=[...a.toArray(),...b.toArray()].map(n=>n.toFixed(2)).join();
-    if(key!==c.key){c.key=key;const mid=a.clone().lerp(b,.5);mid.y=Math.max(.02,mid.y-.4);c.m.geometry.dispose();c.m.geometry=new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a,mid,b.clone()),16,.012,5)}
-  }
-  cables.forEach((c,id)=>{if(!items.has(id)){scene.remove(c.m);cables.delete(id)}});
-  if(tvSound){tvSound.setVolume(source?cfg.tv/100:0);if(source)tvSound.position.copy(source)}
-}
-function plugs(){ // только у хозяина
-  const held=new Set([...grips.values()].map(k=>k.o));
-  for(const o of items.values()){
-    if(o.type!=='plug'||held.has(o))continue;
-    const b=o.body, tv=items.get(o.id-1), p=o.mesh.position, far=tv&&tv.mesh.position.distanceTo(p)>3.5;
-    if(b.type===CANNON.Body.KINEMATIC){if(far){b.type=CANNON.Body.DYNAMIC;b.position.z+=.45;b.wakeUp()}continue}
-    const at=sockets.find(q=>q.distanceTo(p)<.35&&![...items.values()].some(x=>x!==o&&x.type==='plug'&&x.mesh.position.distanceTo(q)<.04));
-    if(at&&!far){b.type=CANNON.Body.KINEMATIC;b.velocity.setZero();b.angularVelocity.setZero();b.position.set(at.x,at.y,at.z);b.quaternion.set(0,0,0,1);b.wakeUp()}
-  }
-}
-
-// мир: дома и деревья
-function tex(base,draw){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle=base;x.fillRect(0,0,256,256);draw(x);
-  for(let i=0;i<5000;i++){x.fillStyle=`rgba(${Math.random()<.5?0:255},${Math.random()<.5?0:200},0,.07)`;x.fillRect(Math.random()*256,Math.random()*256,3,3)}
-  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t}
-const bricks=tex('#d8d0c4',x=>{for(let r=0;r<8;r++)for(let i=-1;i<4;i++){x.fillStyle=`hsl(14,45%,${38+Math.random()*16}%)`;x.fillRect(i*64+(r%2)*32+2,r*32+2,60,28)}});
-const boards=tex('#8d6238',x=>{x.fillStyle='#4a3018';for(let i=0;i<8;i++){x.fillRect(0,i*32,256,2);x.fillRect(Math.random()*256,i*32,2,32)}});
-const tiles=tex('#8c3b2e',x=>{x.fillStyle='#4d1d16';for(let r=0;r<8;r++){x.fillRect(0,r*32,256,4);for(let i=0;i<8;i++)x.fillRect(i*32+(r%2)*16,r*32,2,32)}});
-const built=[], sockets=[];
-const plaster=(()=>{const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');x.fillStyle='#ececec';x.fillRect(0,0,512,512);
-  for(let i=0;i<9000;i++){const v=Math.random()<.5?255:170,px=Math.random()*512,py=Math.random()*512,r=1+Math.random()*3;x.fillStyle=`rgba(${v},${v},${v},.22)`;
-    for(const dx of [-512,0,512])for(const dy of [-512,0,512]){x.beginPath();x.arc(px+dx,py+dy,r,0,7);x.fill()}}
-  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t})();
-function deco(m){scene.add(m);built.push({m});return m}
-function solid(m,shape,x,y,z){m.position.set(x,y,z);scene.add(m);const b=new CANNON.Body({mass:0,shape,position:new CANNON.Vec3(x,y,z)});world.addBody(b);built.push({m,b});return b}
-function block(x,y,z,w,h,d,c,map){
-  const g=new THREE.BoxGeometry(w,h,d), uv=g.attributes.uv, pos=g.attributes.position, nor=g.attributes.normal;
-  for(let i=0;i<24;i++){ // текстура по мировым координатам: куски стены стыкуются без швов
-    const px=pos.getX(i)+x, py=pos.getY(i)+y, pz=pos.getZ(i)+z;
-    const [u,v]=nor.getX(i)?[pz,py]:nor.getY(i)?[px,pz]:[px,py]; uv.setXY(i,u/1.5,v/1.5);
-  }
-  const m=mesh(g,c); if(map)m.material.map=map;
-  solid(m,new CANNON.Box(new CANNON.Vec3(w/2,h/2,d/2)),x,y,z);
-}
-const windows=[], broken=new Set(), shards=[];
-function pane(x,y,z,alongX){
-  const w=alongX?1:.03, d=alongX?.03:1;
-  const m=new THREE.Mesh(new THREE.BoxGeometry(w,1,d),new THREE.MeshStandardMaterial({color:0xbfe8ff,transparent:true,opacity:.3,roughness:.05,metalness:.4}));
-  const body=solid(m,new CANNON.Box(new CANNON.Vec3(w/2,.5,d/2)),x,y,z);
-  for(const [a,h,o,p] of [[1.08,.06,0,.5],[1.14,.08,0,-.5],[.06,1,.5,0],[.06,1,-.5,0],[.03,1,0,0]]){
-    const f=deco(mesh(new THREE.BoxGeometry(alongX?a:.2,h,alongX?.2:a),0xf2f2f2));f.position.set(x+(alongX?o:0),y+p,z+(alongX?0:o));
-  }
-  windows.push({m,body,alongX,box:new THREE.Box3().setFromObject(m).expandByScalar(.07)});
-}
-function wall(cx,cz,len,alongX,holes,c,map){
-  const part=(u,y,w,h)=>block(cx+(alongX?u:0),y,cz+(alongX?0:u),alongX?w:.15,h,alongX?.15:w,c,map);
+function wall(cx,cz,len,alongX,holes,c,map,y0=0){
+  const part=(u,y,w,h)=>block(cx+(alongX?u:0),y0+y,cz+(alongX?0:u),alongX?w:.15,h,alongX?.15:w,c,map);
   let u=-len/2;
   for(const [pos,type] of holes){
     const w=type==='door'?1.2:1, left=pos-w/2; part((u+left)/2,1.3,left-u,2.6); u=pos+w/2;
     if(type==='door')part(pos,2.4,w,.4);
-    else{part(pos,.45,w,.9);part(pos,2.25,w,.7);pane(cx+(alongX?pos:0),1.4,cz+(alongX?0:pos),alongX)}
+    else{part(pos,.45,w,.9);part(pos,2.25,w,.7);pane(cx+(alongX?pos:0),y0+1.4,cz+(alongX?0:pos),alongX)}
   }
   part((u+len/2)/2,1.3,len/2-u,2.6);
 }
-function house(x,z,c,map){
-  wall(x,z+2,5.15,true,[[-1.6,'win'],[0,'door'],[1.6,'win']],c,map);
-  wall(x,z-2,5.15,true,[[-1.2,'win'],[1.2,'win']],c,map);
-  for(const side of [-2.5,2.5])wall(x+side,z,3.85,false,[[0,'win']],c,map);
-  block(x,2.58,z,5.1,.08,4,0xd8c3a0,boards);
-  const floorboards=deco(mesh(new THREE.BoxGeometry(5,.02,4),0xffffff));floorboards.material.map=boards;floorboards.position.set(x,.005,z);
-  const roof=deco(mesh(new THREE.ConeGeometry(3.9,1.6,4,1),0xffffff));roof.material.map=tiles;roof.geometry.rotateY(Math.PI/4);roof.scale.z=.82;roof.position.set(x,3.4,z);
-  deco(mesh(new THREE.BoxGeometry(.4,1.1,.4),0xb06a52)).position.set(x+1.2,3.5,z-.5);
+const F=2.7; // высота этажа
+const PLANS=[ // ширина, глубина, окна и двери спереди, сзади, по бокам
+  {w:3.6,d:3,front:[[-.9,'win'],[.7,'door']],back:[],side:[[0,'win']]},
+  {w:5,d:4,front:[[-1.6,'win'],[0,'door'],[1.6,'win']],back:[[-1.2,'win'],[1.2,'win']],side:[[0,'win']]},
+  {w:8,d:6,front:[[-2.8,'win'],[-1,'door'],[2.3,'win']],back:[[-3,'win'],[2.2,'win']],side:[[-1.5,'win'],[1.5,'win']]},
+  {w:9,d:7,front:[[-3,'win'],[0,'door'],[3,'win']],back:[[-2,'win']],side:[[-1,'win'],[1.5,'win']]}];
+function house(x,z,c,map,type,floors){
+  const p=PLANS[type], hw=p.w/2, hd=p.d/2;
+  for(let f=0;f<floors;f++){
+    const y=f*F, front=f?p.front.map(([u])=>[u,'win']):p.front;
+    wall(x,z+hd,p.w+.15,true,front,c,map,y); wall(x,z-hd,p.w+.15,true,p.back,c,map,y);
+    for(const side of [-hw,hw])wall(x+side,z,p.d-.15,false,p.side,c,map,y);
+    const top=y+F-.06, slab=(cx,cz,w,d)=>block(cx,top,cz,w,.12,d,0xd8c3a0,boards);
+    if(f<floors-1){ // перекрытие с проёмом и лестница вдоль задней стены
+      slab(x,z+.6,p.w,p.d-1.2);
+      slab(x+(1+hw)/2,z-hd+.6,hw-1,1.2); slab(x+(-hw-3.9)/2,z-hd+.6,hw-3.9,1.2);
+      for(let i=0;i<14;i++)block(x-3.9+.35*i+.175,y+(i+1)*F/14-.1,z-hd+.65,.35,.2,1.1,0xb98a55,boards);
+    }else slab(x,z,p.w+.1,p.d);
+  }
+  if(type===2){
+    wall(x+.5,z,p.d-.15,false,[[-1.5,'door'],[1.5,'door']],c,map);
+    wall(x+2.25,z,3.35,true,[[0,'door']],c,map);
+  }
+  const floorboards=deco(mesh(new THREE.BoxGeometry(p.w,.02,p.d),0xffffff));floorboards.material.map=boards;floorboards.position.set(x,.005,z);
+  const geo=new THREE.ConeGeometry(Math.SQRT2,1.6,4,1);geo.rotateY(Math.PI/4);
+  const roof=deco(mesh(geo,0xffffff));roof.material.map=tiles;roof.scale.set(hw+.26,1,hd+.26);roof.position.set(x,floors*F+.75,z);
+  deco(mesh(new THREE.BoxGeometry(.4,1.1,.4),0xb06a52)).position.set(x+hw*.48,floors*F+.85,z-.5);
 }
 let seed=0, houses=[];
 function plant(n){
@@ -226,14 +166,16 @@ function plant(n){
   let r=n; const rnd=()=>(r=(r*16807)%2147483647)/2147483647; for(let i=0;i<5;i++)rnd();
   const far=(x,z,d)=>houses.every(h=>Math.hypot(x-h[0],z-h[1])>d);
   const count=4+(rnd()*3|0);
-  while(houses.length<count){
-    const x=rnd()*60-30,z=rnd()*60-30; if(Math.hypot(x,z)<8||!far(x,z,9))continue;
-    houses.push([x,z]);
-    const style=rnd()<.4; house(x,z,style?0xffffff:[0xd9c7a0,0xb9a0a0,0xa9b8c4,0xc9d0b0][rnd()*4|0],style?bricks:plaster); socket(x,1,z-1.91);
+  for(let tries=0;houses.length<count&&tries<500;tries++){
+    const x=rnd()*70-35,z=rnd()*70-35; if(Math.hypot(x,z)<10||!far(x,z,12))continue;
+    const type=houses.length<4?[1,0,2,3][houses.length]:rnd()*3|0, floors=type===3?2+(rnd()<.5):1, p=PLANS[type];
+    const sx=x+[0,0,-1.5,2.5][type]; houses.push([x,z,p.w/2,p.d/2,floors,sx,type]);
+    const style=rnd()<.4; house(x,z,style?0xffffff:[0xd9c7a0,0xb9a0a0,0xa9b8c4,0xc9d0b0][rnd()*4|0],style?bricks:plaster,type,floors);
+    socket(sx,1,z-p.d/2+.09);
   }
   for(let count=0;count<45;){
     const x=rnd()*100-50,z=rnd()*100-50,h=2+rnd()*1.5;
-    if(Math.hypot(x,z)<7||!far(x,z,6))continue; count++;
+    if(Math.hypot(x,z)<7||!far(x,z,8))continue; count++;
     const m=new THREE.Group(); mesh(new THREE.CylinderGeometry(.12,.24,h,9),0x6b4a2b,m).material.map=boards;
     for(let i=0;i<7;i++){const l=mesh(new THREE.IcosahedronGeometry(.55+rnd()*.35,1),[0x3f6e30,0x4c8036,0x5c9040][i%3],m);l.position.set(rnd()*1.2-.6,h/2+rnd()*1.1,rnd()*1.2-.6);l.material.flatShading=true}
     solid(m,new CANNON.Cylinder(.17,.17,h,8),x,h/2,z);
@@ -281,7 +223,7 @@ const stepSounds=[]; for(const f of ['step1.mp3','step2.mp3'])new THREE.AudioLoa
   const mono=listener.context.createBuffer(1,b.length,b.sampleRate), out=mono.getChannelData(0);
   for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<d.length;i++)out[i]+=d[i]/b.numberOfChannels}
   stepSounds.push(mono)});
-const indoors=(x,z)=>houses.some(h=>Math.abs(x-h[0])<2.6&&Math.abs(z-h[1])<2.1);
+const indoors=(x,z)=>houses.some(h=>Math.abs(x-h[0])<h[2]+.1&&Math.abs(z-h[1])<h[3]+.1);
 const wake=()=>{if(listener.context.state!=='running')listener.context.resume()};
 addEventListener('pointerdown',wake); addEventListener('keydown',wake); renderer.xr.addEventListener('sessionstart',wake);
 function voice(ref){const v=new THREE.PositionalAudio(listener);v.setRefDistance(ref);v.setRolloffFactor(1.5);v.panner.panningModel='HRTF';scene.add(v);return v}
@@ -585,18 +527,25 @@ function drawScreen(){
   wasLive=live;
 }
 addEventListener('pointerdown',()=>{if(incoming&&liveVideo.muted){liveVideo.muted=false;liveVideo.play().catch(()=>{})}});
+function fall(dt,jump){
+  rig.updateMatrixWorld(true); const head=camera.getWorldPosition(new V()), feet=rig.position.y; let ground=0;
+  for(const b of world.bodies){
+    const e=b.type===CANNON.Body.STATIC&&b.shapes[0].halfExtents;
+    if(!e||Math.abs(head.x-b.position.x)>e.x+.02||Math.abs(head.z-b.position.z)>e.z+.02)continue;
+    const top=b.position.y+e.y; if(top<=feet+.35&&top>ground)ground=top;
+  }
+  vy-=9.8*dt; rig.position.y+=vy*dt;
+  if(rig.position.y<=ground){rig.position.y=ground;vy=jump?3.5:0}
+}
 function localState(dt){
   const vr=renderer.xr.isPresenting;
   if(!vr){
     const low=keys.KeyC;
     camera.position.set(0,low?1:1.6,0);
-    vy-=9.8*dt; rig.position.y=Math.max(0,rig.position.y+vy*dt);
-    if(!rig.position.y){vy=0;if(keys.Space&&!low)vy=3.5}
     const shift=keys.ShiftLeft||keys.ShiftRight, turning=lmb&&shift, ix=!!keys.KeyD-!!keys.KeyA, iz=!!keys.KeyS-!!keys.KeyW;
     if(turning){spinY+=ix*2*dt;spinX+=iz*2*dt}
     if(!turning)move(ix,iz,dt*(low?.5:shift?2.2:1));
   }
-  if(vr)rig.position.y=0;
   for(const h of vr?xr:[]){
     const pad=h.src?.gamepad; if(!pad)continue;
     const x=pad.axes[2]||0,y=pad.axes[3]||0,b=pad.buttons.map(k=>k.pressed), hit=i=>b[i]&&!h.prev[i];
@@ -614,7 +563,7 @@ function localState(dt){
     if(h.src.handedness==='right'){if(hit(4))command('brick');if(hit(5))command('reset')}
     h.prev=b;
   }
-  collide(); rig.updateMatrixWorld(true);
+  collide(); fall(dt,!vr&&keys.Space&&!keys.KeyC); rig.updateMatrixWorld(true);
   const hp=camera.getWorldPosition(new V()), hq=camera.getWorldQuaternion(new Q());
   const hands=[0,1].map(i=>{
     if(vr){
@@ -685,7 +634,7 @@ function command(c,from=mine,n){
   else if(c==='tvyt')setTube(n);
   else if(c==='break')smash(n);
   else if(c==='reset'){reset();[...broken].forEach(repair)}
-  else if(from&&items.size<170){const p=from.hands[1].p;add('brick',p[0],p[1]+.2,p[2])}
+  else if(from&&items.size<280){const p=from.hands[1].p;add('brick',p[0],p[1]+.2,p[2])}
 }
 function remove(id){const o=others.get(id);if(o){scene.remove(o.a.g);others.delete(id)}
   [0,1].forEach(i=>{const k=grips.get(id+':'+i);if(k?.o)k.o.body.type=CANNON.Body.DYNAMIC;grips.delete(id+':'+i)})}
