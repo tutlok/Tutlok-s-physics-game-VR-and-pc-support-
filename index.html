@@ -503,7 +503,7 @@ frame.allow='autoplay; encrypted-media'; frame.referrerPolicy='strict-origin-whe
 const web=new CSS3DObject(frame); web.position.set(3.8,1.3,-2.34); web.scale.setScalar(1.6/640); web.visible=false; cssScene.add(web);
 const card=text=>{const c=document.createElement('canvas');c.width=640;c.height=360;const x=c.getContext('2d');x.fillStyle='#101418';x.fillRect(0,0,640,360);
   x.fillStyle='#fff';x.font='32px sans-serif';x.textAlign='center';x.fillText(text,320,190);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({map:t,toneMapped:false,fog:false})};
-const idle=card('YouTube: вставьте ссылку слева'), vrCard=card('YouTube виден только на ПК'), hole=new THREE.MeshBasicMaterial({color:0,opacity:0,blending:THREE.NoBlending,fog:false});
+const idle=card('Клик: транслировать вкладку'), vrCard=card('YouTube виден только на ПК'), hole=new THREE.MeshBasicMaterial({color:0,opacity:0,blending:THREE.NoBlending,fog:false});
 const big=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.9),idle); big.position.set(3.8,1.3,-2.34); scene.add(big);
 for(const [w,h,d,y] of [[1.76,1.06,.1,1.3],[.12,.77,.1,.385]]){
   const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:0x15171a}));m.position.set(3.8,y,-2.4);scene.add(m);
@@ -532,6 +532,59 @@ function drawTube(dt){
   }
 }
 renderer.xr.addEventListener('sessionend',()=>{const id=tube;tube='';setTube(id)});
+// трансляция вкладки на большой телевизор
+const liveVideo=document.createElement('video'); liveVideo.playsInline=true;
+const liveMap=new THREE.VideoTexture(liveVideo); liveMap.colorSpace=THREE.SRGBColorSpace;
+const liveMat=new THREE.MeshBasicMaterial({map:liveMap,toneMapped:false,fog:false});
+let myStream=null, incoming=null, hooked=null, wasLive=false; const calls=new Map();
+function show(stream){
+  liveVideo.srcObject=stream; liveVideo.muted=stream===myStream; // свой звук уже слышен из вкладки
+  liveVideo.play().catch(()=>{liveVideo.muted=true;liveVideo.play().catch(()=>{})});
+}
+function stopShare(){
+  myStream?.getTracks().forEach(t=>t.stop()); myStream=null; liveVideo.srcObject=null;
+  calls.forEach(c=>c.close()); calls.clear();
+}
+async function toggleShare(){
+  if(myStream)return stopShare();
+  if(!navigator.mediaDevices?.getDisplayMedia)return status('Трансляция работает только в браузере на компьютере.');
+  try{
+    const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:true});
+    incoming?.close(); incoming=null; myStream=stream; show(stream);
+    stream.getVideoTracks()[0].onended=stopShare;
+    status(stream.getAudioTracks().length?'Трансляция идёт.':'Трансляция без звука: выберите вкладку и включите передачу её звука.');
+  }catch{status('Трансляция не начата.')}
+}
+function onCall(call){
+  if(myStream)stopShare();
+  incoming?.close(); incoming=call; call.answer();
+  call.on('stream',st=>{if(incoming===call)show(st)});
+  call.on('close',()=>{if(incoming===call){incoming=null;liveVideo.srcObject=null}});
+}
+const aimScreen=new THREE.Raycaster();
+renderer.domElement.addEventListener('mousedown',e=>{
+  if(e.button!==0||document.pointerLockElement!==renderer.domElement)return;
+  aimScreen.setFromCamera(new THREE.Vector2(0,0),camera);
+  const hit=aimScreen.intersectObject(big,false)[0];
+  if(hit&&hit.distance<8){lmb=false;document.exitPointerLock();toggleShare()}
+});
+function drawScreen(){
+  if(peer&&peer!==hooked){hooked=peer;peer.on('call',onCall)}
+  if(incoming&&['disconnected','failed','closed'].includes(incoming.peerConnection?.connectionState)){incoming.close();incoming=null;liveVideo.srcObject=null}
+  if(myStream&&peer){ // звоним всем в комнате, в том числе зашедшим позже
+    const ids=isHost?[...guests.keys()]:conn?.open?[conn.peer,...[...others.keys()].filter(k=>k!=='host')]:[];
+    for(const id of ids)if(id!==peer.id&&!calls.has(id))calls.set(id,peer.call(id,myStream));
+    calls.forEach((c,id)=>{if(!ids.includes(id)){c.close();calls.delete(id)}});
+  }
+  const live=!!liveVideo.srcObject;
+  if(live){
+    big.material=liveMat; web.visible=false; css.domElement.style.display='none';
+    if(frame.src!=='about:blank')frame.src='about:blank';
+    if(!myStream)liveVideo.volume=Math.min(1,cfg.tv*cfg.master/10000*Math.max(0,1-camera.getWorldPosition(new V()).distanceTo(big.position)/15));
+  }else if(wasLive&&tube){const id=tube;tube='';setTube(id)}
+  wasLive=live;
+}
+addEventListener('pointerdown',()=>{if(incoming&&liveVideo.muted){liveVideo.muted=false;liveVideo.play().catch(()=>{})}});
 function localState(dt){
   const vr=renderer.xr.isPresenting;
   if(!vr){
@@ -705,7 +758,7 @@ renderer.setAnimationLoop(()=>{
       guests.forEach(c=>c.open&&c.send(msg));
     }
   }
-  drawTube(dt);
+  drawTube(dt); drawScreen();
   renderer.render(scene,camera);
 });
 </script>
