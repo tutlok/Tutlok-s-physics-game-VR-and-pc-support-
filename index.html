@@ -31,7 +31,7 @@ body{margin:0;overflow:hidden;font-family:system-ui,sans-serif}
 <div id="opts"></div>
 <h3>YouTube на телевизоре</h3><div style="display:flex;gap:8px"><input id="tvurl" placeholder="ссылка на ролик" style="flex:1;min-width:0"><button id="tvgo">Включить</button></div>
 <details><summary>Управление</summary>
-<p><b>ПК</b><br>WASD: ходить · мышь: смотреть<br>ЛКМ: взять · ПКМ: бросить · колесо: крутить<br>Shift+WASD с предметом: поворачивать<br>Shift: бег · C: присесть · пробел: прыжок<br>F: машина · Q: предметы · E: кирпич<br>Клик по экрану: трансляция · Backspace: заново<br>Esc: курсор</p>
+<p><b>ПК</b><br>WASD: ходить · мышь: смотреть<br>ЛКМ: взять · ПКМ: бросить · колесо: крутить · зажать колесо: зум<br>Shift+WASD с предметом: поворачивать<br>Shift: бег · C: присесть · пробел: прыжок<br>F: машина · Q: предметы · E: кирпич<br>Клик по экрану: трансляция · Backspace: заново<br>Esc: курсор</p>
 <p><b>VR</b><br>Курок или боковая: взять<br>Стики: ходить и поворачиваться<br>Нажать стик: поворот ладони<br>Y: машина · боковая на руле: крутить<br>Курки в машине: газ и тормоз<br>X: предметы · A: кирпич · B: заново</p></details></div>
 <div id="help"><b>VR-стройка онлайн</b><br>
 Ник: <input id="nick" maxlength="16" size="14"><br>
@@ -676,7 +676,7 @@ function avatar(index){
   const bone=(r1,r2,c)=>mesh(new THREE.CylinderGeometry(r2,r1,1,12),c,g);
   const head=ball(.12,skin); head.scale.y=1.15;
   const hair=mesh(new THREE.SphereGeometry(.127,16,10,0,Math.PI*2,0,Math.PI*.45),0x3b2416,head); hair.rotation.x=.35;
-  for(const x of [-.043,.043]){ball(.02,0xffffff,head).position.set(x,.015,-.105);ball(.01,0x223344,head).position.set(x,.015,-.123)}
+  head.userData.eyes=[-.043,.043].map(x=>{const eye=new THREE.Group();eye.position.set(x,.015,-.105);head.add(eye);ball(.02,0xffffff,eye);ball(.01,0x223344,eye).position.z=-.018;return eye});
   ball(.022,skin,head).position.set(0,-.02,-.12);
   mesh(new THREE.BoxGeometry(.05,.01,.01),0x9a4a44,head).position.set(0,-.06,-.104);
   const torso=mesh(new THREE.CylinderGeometry(.2,.14,.5,16),color,g); torso.scale.z=.65;
@@ -712,6 +712,8 @@ function pose(a,s){
   const at=(x,y,z)=>dir(x,y,z).add(new V(hp.x,0,hp.z));
   const chest=Math.max(.55,hp.y-.45), hip=chest-.27;
   a.head.position.copy(hp); a.head.quaternion.copy(hq);
+  a.bulge=(a.bulge||0)+((s.zoom?1:0)-(a.bulge||0))*.25;
+  a.head.userData.eyes.forEach((eye,i)=>{eye.scale.setScalar(1+a.bulge*1.6);eye.position.set((i?1:-1)*(.043+a.bulge*.014),.015,-.105-a.bulge*.075)});
   a.torso.position.copy(at(0,chest,.05)); a.torso.quaternion.copy(yaw);
   a.hips.position.copy(at(0,hip,.05)); a.hips.quaternion.copy(yaw);
   stretch(a.neck,at(0,chest+.23,.05),hp.clone().add(new V(0,-.09,0)));
@@ -754,7 +756,7 @@ const locked=()=>document.pointerLockElement===renderer.domElement;
 renderer.domElement.onmousedown=e=>{if(!locked()){renderer.domElement.requestPointerLock();return}if(e.button===0)lmb=true;if(e.button===2)rmb=true};
 addEventListener('mouseup',e=>{if(e.button===0)lmb=false;if(e.button===2)rmb=false});
 addEventListener('contextmenu',e=>e.preventDefault());
-addEventListener('mousemove',e=>{if(!locked())return;camera.rotation.y-=e.movementX*.000022*cfg.sens;camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x-e.movementY*.000022*cfg.sens,-1.5,1.5)});
+addEventListener('mousemove',e=>{if(!locked())return;camera.rotation.y-=e.movementX*.000022*cfg.sens*(camera.fov/75);camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x-e.movementY*.000022*cfg.sens*(camera.fov/75),-1.5,1.5)});
 addEventListener('wheel',e=>wheel+=Math.sign(e.deltaY)*.3);
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&!['range','checkbox'].includes(e.target.type))return;keys[e.code]=true;if(e.code==='Space'){e.preventDefault();document.activeElement.blur()}if(e.repeat)return;if(e.code==='KeyM'){const m=$('menu');m.style.display=m.style.display==='none'?'':'none';document.exitPointerLock()}if(e.code==='KeyQ'&&delMode)finishDelete();else if(e.code==='KeyQ'){shopMenu.style.display=shopMenu.style.display==='none'?'':'none';document.exitPointerLock()}if(e.code==='KeyF')toggleCar();if(e.code==='KeyE')command('brick');if(e.code==='Backspace')command('reset')});
 addEventListener('keyup',e=>keys[e.code]=false);
@@ -999,12 +1001,21 @@ function driveState(dt,vr){
     const a=c.steer+(i?0:Math.PI), p=carPoint(c,c.wheelAt.x+Math.cos(a)*.18,c.wheelAt.y+Math.sin(a)*.18,c.wheelAt.z);
     return {p:p.toArray(),r:q.toArray(),a:q.toArray(),g:false,pc:1};
   });
-  return {nick:cfg.nick,skin:cfg.skin,j:0,h:hp.toArray(),q:hq.toArray(),hands,car:{i:drive,x:c.x,z:c.z,a:c.a,s:c.steer,v:c.speed}};
+  return {zoom:zoom&&!vr,nick:cfg.nick,skin:cfg.skin,j:0,h:hp.toArray(),q:hq.toArray(),hands,car:{i:drive,x:c.x,z:c.z,a:c.a,s:c.steer,v:c.speed}};
 }
 function moveCars(dt){
   if(isHost)others.forEach(o=>{const k=o.s?.car;if(!k||!cars[k.i]||k.i===drive)return; const c=cars[k.i], t=Math.min(1,dt*15); // плавно, без рывков
     c.x+=(k.x-c.x)*t; c.z+=(k.z-c.z)*t; c.a+=Math.atan2(Math.sin(k.a-c.a),Math.cos(k.a-c.a))*t; c.steer=k.s; c.speed=k.v});
   cars.forEach(c=>placeCar(c,dt));
+}
+let zoom=false;
+addEventListener('mousedown',e=>{if(e.button===1){e.preventDefault();zoom=true}});
+addEventListener('mouseup',e=>{if(e.button===1)zoom=false});
+addEventListener('blur',()=>zoom=false);
+function zoomFrame(dt){
+  if(renderer.xr.isPresenting)return;
+  const fov=camera.fov+((zoom?30:75)-camera.fov)*Math.min(1,dt*14);
+  if(Math.abs(fov-camera.fov)>.01){camera.fov=fov;camera.updateProjectionMatrix()}
 }
 function localState(dt){
   const vr=renderer.xr.isPresenting;
@@ -1046,7 +1057,7 @@ function localState(dt){
     const reach=i&&lmb, p=new V(i?.25:-.25,reach?-.25:-.7,reach?-.55:-.05).applyQuaternion(hq).add(hp);
     return {p:p.toArray(),r:hq.toArray(),a:hq.toArray(),g:!!reach,pc:1,w:wheel+spinY,u:spinX,t:rmb};
   });
-  return {nick:cfg.nick,skin:cfg.skin,j:rig.position.y,h:hp.toArray(),q:hq.toArray(),hands};
+  return {zoom:zoom&&!vr,nick:cfg.nick,skin:cfg.skin,j:rig.position.y,h:hp.toArray(),q:hq.toArray(),hands};
 }
 
 // физика захвата (у хозяина, для всех игроков)
@@ -1172,7 +1183,7 @@ renderer.setAnimationLoop(()=>{
     plugs(); world.step(dt/2); world.step(dt/2);
     items.forEach(o=>{o.mesh.position.copy(o.body.position);o.mesh.quaternion.copy(o.body.quaternion)});
   }
-  others.forEach((o,id)=>{pose(o.a,shown(id,o.s));o.tag.position.copy(o.a.head.position).y+=.35}); wires(); mow(); dots(); deleteFrame(); music();
+  others.forEach((o,id)=>{pose(o.a,shown(id,o.s));o.tag.position.copy(o.a.head.position).y+=.35}); wires(); mow(); dots(); zoomFrame(dt); deleteFrame(); music();
   timer+=dt;
   if(timer>.05){
     timer=0;
