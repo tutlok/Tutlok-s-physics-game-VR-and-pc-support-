@@ -17,14 +17,15 @@ body{margin:0;overflow:hidden;font-family:system-ui,sans-serif}
 <body>
 <div id="dot" style="position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-4px;border-radius:50%;background:#fff;border:1px solid #000;pointer-events:none"></div>
 <style>
-#menu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:min(380px,92vw);max-height:86vh;overflow:auto;box-sizing:border-box;padding:18px 22px;border-radius:16px;color:#eef1f5;background:rgba(22,26,32,.88);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.12);box-shadow:0 20px 60px rgba(0,0,0,.45)}
-#menu h3{margin:14px 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8d97a5}
-#menu label{display:flex;align-items:center;gap:12px;padding:6px 0;font-size:14px}
-#menu label span{flex:1}#menu output{width:34px;text-align:right;color:#8d97a5}
-#menu input{accent-color:#5aa9ff}#menu input[type=range]{width:130px}#menu input[type=checkbox]{width:18px;height:18px}
-#menu select,#menu #tvurl{background:#2b313a;color:#eef1f5;border:1px solid #434b57;border-radius:8px;padding:6px 8px}
-#menu button{background:#5aa9ff;color:#08121f;border:0;border-radius:8px;padding:7px 12px;cursor:pointer}
-#menu summary{cursor:pointer;margin-top:14px;font-weight:600}#menu p{margin:6px 0;font-size:13px;line-height:1.7;color:#c3cad3}
+:is(#menu,#shop){position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:min(380px,92vw);max-height:86vh;overflow:auto;box-sizing:border-box;padding:18px 22px;border-radius:16px;color:#eef1f5;background:rgba(22,26,32,.88);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.12);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+:is(#menu,#shop) h3{margin:14px 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8d97a5}
+:is(#menu,#shop) label{display:flex;align-items:center;gap:12px;padding:6px 0;font-size:14px}
+:is(#menu,#shop) label span{flex:1}:is(#menu,#shop) output{width:34px;text-align:right;color:#8d97a5}
+:is(#menu,#shop) input{accent-color:#5aa9ff}:is(#menu,#shop) input[type=range]{width:130px}:is(#menu,#shop) input[type=checkbox]{width:18px;height:18px}
+:is(#menu,#shop) select,:is(#menu,#shop) #tvurl{background:#2b313a;color:#eef1f5;border:1px solid #434b57;border-radius:8px;padding:6px 8px}
+:is(#menu,#shop) button{background:#5aa9ff;color:#08121f;border:0;border-radius:8px;padding:7px 12px;cursor:pointer}
+:is(#menu,#shop) summary{cursor:pointer;margin-top:14px;font-weight:600}:is(#menu,#shop) p{margin:6px 0;font-size:13px;line-height:1.7;color:#c3cad3}
+#shop .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}#shop .grid button{padding:12px 4px;background:#2b313a;color:#eef1f5;border:1px solid #434b57}#shop .grid button:hover{background:#5aa9ff;color:#08121f}
 </style>
 <div id="menu" style="display:none"><b style="font-size:18px">Настройки</b> <small style="opacity:.6">M закрыть</small>
 <div id="opts"></div>
@@ -563,14 +564,17 @@ function dots(){
 // меню спавна: Q на ПК, X на левом контроллере
 const SPAWN=[['brick','Кирпич'],['plank','Доска'],['crate','Ящик'],['box','Коробка'],['ball','Мяч'],['barrel','Бочка'],['log','Бревно'],['book','Книга'],['pillow','Подушка'],
   ['table','Стол'],['chair','Стул'],['bed','Кровать'],['sofa','Диван'],['wardrobe','Шкаф'],['tv','Телевизор'],['boombox','Бумбокс']];
-const sheet=document.createElement('canvas');sheet.width=600;sheet.height=80*Math.ceil(SPAWN.length/3);
-{const x=sheet.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,600,sheet.height);x.font='28px sans-serif';x.textAlign='center';x.textBaseline='middle';
-  SPAWN.forEach(([,name],i)=>{const px=i%3*200,py=(i/3|0)*80;x.fillStyle='#ddd';x.fillRect(px+6,py+6,188,68);x.fillStyle='#222';x.fillText(name,px+100,py+40)})}
+const sheet=document.createElement('canvas');sheet.width=600;sheet.height=80*Math.ceil(SPAWN.length/3)+80;
+{const x=sheet.getContext('2d'), box=(px,py,w,h,r,c)=>{x.fillStyle=c;x.beginPath();x.roundRect(px,py,w,h,r);x.fill()};
+  box(0,0,600,sheet.height,30,'rgba(22,26,32,.95)');x.font='26px sans-serif';x.textAlign='center';x.textBaseline='middle';
+  SPAWN.forEach(([,name],i)=>{const px=i%3*200,py=(i/3|0)*80;box(px+8,py+8,184,64,14,'#2b313a');x.fillStyle='#eef1f5';x.fillText(name,px+100,py+40)});
+  box(8,sheet.height-72,584,64,14,'#c0392b');x.fillStyle='#fff';x.fillText('Режим удаления (X удалит выбранное)',300,sheet.height-40)}
 const sheetMap=new THREE.CanvasTexture(sheet);sheetMap.colorSpace=THREE.SRGBColorSpace;
-const shop=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9*sheet.height/600),new THREE.MeshBasicMaterial({map:sheetMap,toneMapped:false,side:THREE.DoubleSide,fog:false}));
+const shop=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9*sheet.height/600),new THREE.MeshBasicMaterial({map:sheetMap,transparent:true,toneMapped:false,side:THREE.DoubleSide,fog:false}));
 shop.visible=false;scene.add(shop);
 function clickShop(c){
   if(!shop.visible)return false; aimFrom(c);const hit=pointer.intersectObject(shop,false)[0];if(!hit)return false;
+  if((1-hit.uv.y)*sheet.height>sheet.height-80){startDelete();return true}
   const i=Math.floor((1-hit.uv.y)*sheet.height/80)*3+Math.floor(hit.uv.x*3); if(SPAWN[i])command('spawn',mine,SPAWN[i][0]); return true;
 }
 function toggleShop(){
@@ -579,12 +583,76 @@ function toggleShop(){
   shop.position.copy(head).addScaledVector(f,1.1); shop.position.y-=.15; shop.lookAt(head.x,shop.position.y,head.z);
 }
 const shopMenu=document.createElement('div');
-shopMenu.style.cssText='display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;background:#fff;color:#222;padding:14px;border-radius:8px;width:360px';
-shopMenu.innerHTML='<b>Спавн предметов</b> (Q закрыть)<br>';
-for(const [type,name] of SPAWN){const b=document.createElement('button');b.textContent=name;b.style.cssText='width:110px;margin:4px;padding:8px';b.onclick=()=>{command('spawn',mine,type);b.blur()};shopMenu.append(b)}
+shopMenu.id='shop'; shopMenu.style.display='none';
+shopMenu.innerHTML='<b style="font-size:18px">Предметы</b> <small style="opacity:.6">Q закрыть</small><div class="grid"></div>';
+for(const [type,name] of SPAWN){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{command('spawn',mine,type);b.blur()};shopMenu.querySelector('.grid').append(b)}
+{const b=document.createElement('button');b.textContent='Режим удаления';b.style.cssText='grid-column:1/-1;background:#c0392b;color:#fff';b.onclick=()=>{b.blur();startDelete()};shopMenu.querySelector('.grid').append(b)}
 document.body.append(shopMenu);
+// режим удаления: обводим предметы лассо
+let delMode=false, stroke=[], strokeHand=null, strokeFrame=null;
+const picked=new Map(), lasso=document.createElement('canvas');
+lasso.style.cssText='display:none;position:fixed;left:0;top:0;z-index:1;cursor:crosshair';document.body.append(lasso);
+const tip=document.createElement('div');tip.style.cssText='display:none;position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:3;padding:10px 16px;border-radius:12px;background:rgba(22,26,32,.9);color:#fff;pointer-events:none;white-space:nowrap';
+tip.textContent='Удаление: обведите предметы · Q удалить · правая кнопка осмотреться';document.body.append(tip);
+const trail=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xff3030,depthTest:false}));trail.visible=false;trail.frustumCulled=false;scene.add(trail);
+function startDelete(){
+  delMode=true; lmb=rmb=false; shop.visible=false; shopMenu.style.display='none'; document.exitPointerLock();
+  lasso.width=innerWidth;lasso.height=innerHeight; if(!renderer.xr.isPresenting)lasso.style.display=tip.style.display='';
+}
+function finishDelete(){
+  if(picked.size)command('del',mine,[...picked.keys()]);
+  picked.forEach(m=>scene.remove(m)); picked.clear(); delMode=false; stroke=[]; strokeHand=null; trail.visible=false;
+  lasso.style.display=tip.style.display='none';
+}
+const inside=(p,poly)=>poly.reduce((hit,a,i)=>{const b=poly[(i+1)%poly.length];return (a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0]?!hit:hit},false);
+function select(poly,project){
+  if(poly.length<3)return;
+  const eye=camera.getWorldPosition(new V()), sight=new THREE.Raycaster(), walls=built.map(t=>t.m).filter(m=>m.isMesh&&!m.material.transparent);
+  for(const o of items.values()){
+    const c=o.mesh.position, p=project(c); if(!p||!inside(p,poly)||eye.distanceTo(c)>25)continue;
+    sight.set(eye,c.clone().sub(eye).normalize()); sight.far=Math.max(0,eye.distanceTo(c)-.3);
+    if(sight.intersectObjects(walls,false).length||picked.has(o.id))continue; // за стеной не выбираем
+    const red=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0xff2020,transparent:true,opacity:.45,depthWrite:false,fog:false}));
+    scene.add(red); picked.set(o.id,red);
+  }
+}
+function drawStroke(){
+  const x=lasso.getContext('2d');x.clearRect(0,0,lasso.width,lasso.height);if(!stroke.length)return;
+  x.strokeStyle='#ff3030';x.lineWidth=2;x.fillStyle='rgba(255,40,40,.12)';x.beginPath();stroke.forEach(p=>x.lineTo(...p));x.closePath();x.fill();x.stroke();
+}
+let drawing=false;
+lasso.onpointerdown=e=>{if(e.button===0){drawing=true;stroke=[[e.clientX,e.clientY]];lasso.setPointerCapture(e.pointerId)}};
+lasso.onpointermove=e=>{
+  if(e.buttons&2){camera.rotation.y-=e.movementX*.004;camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x-e.movementY*.004,-1.5,1.5)}
+  if(drawing){stroke.push([e.clientX,e.clientY]);drawStroke()}
+};
+lasso.onpointerup=e=>{if(!drawing||e.button!==0)return;drawing=false;
+  camera.updateMatrixWorld();
+  select(stroke,c=>{const p=c.clone().project(camera);return p.z<1?[(p.x+1)/2*innerWidth,(1-p.y)/2*innerHeight]:null});
+  stroke=[];drawStroke()};
+function deleteFrame(){
+  picked.forEach((red,id)=>{const o=items.get(id);if(!o){scene.remove(red);picked.delete(id);return}
+    const box=new THREE.Box3().setFromObject(o.mesh);box.getCenter(red.position);box.getSize(red.scale).addScalar(.03)});
+  if(!delMode||!renderer.xr.isPresenting)return;
+  if(!strokeHand){
+    strokeHand=xr.find(h=>h.down.has('select'))||null; if(!strokeHand)return;
+    stroke=[];trail.userData.points=[];strokeFrame={eye:camera.getWorldPosition(new V()),inv:camera.getWorldQuaternion(new Q()).invert()};
+  }
+  const flatten=p=>{const l=p.clone().sub(strokeFrame.eye).applyQuaternion(strokeFrame.inv);return l.z<0?[Math.atan2(l.x,-l.z),Math.atan2(l.y,-l.z)]:null};
+  if(strokeHand.down.has('select')){
+    aimFrom(strokeHand.c); const p=pointer.ray.at(4,new V()), f=flatten(p);
+    if(f){stroke.push(f);trail.userData.points.push(p);trail.geometry.dispose();trail.geometry=new THREE.BufferGeometry().setFromPoints(trail.userData.points);trail.visible=true}
+  }else{select(stroke,flatten);stroke=[];strokeHand=null;trail.visible=false}
+}
+function removeItems(ids){
+  if(!Array.isArray(ids))return;
+  const all=new Set(ids);
+  for(const id of ids){const o=items.get(id);if(o?.type==='tv')all.add(id+1);if(o?.type==='plug')all.add(id-1)} // телевизор удаляется с вилкой
+  for(const id of all){const o=items.get(id);if(!o)continue;grips.forEach(k=>{if(k.o===o)k.o=null});drop(o)}
+  items.forEach(o=>o.body.wakeUp());
+}
 function spawnItem(type,from){
-  if(!from||!SPAWN.some(p=>p[0]===type)||items.size>=280)return;
+  if(!from||!SPAWN.some(p=>p[0]===type))return;
   const f=new V(0,0,-1).applyQuaternion(new Q(...from.q)).setY(0).normalize(), h=type==='barrel'?.7:type==='ball'?.2:TYPES[type][1];
   const x=from.h[0]+f.x*1.3, z=from.h[2]+f.z*1.3, y=(from.j||0)+h/2+.6;
   add(type,x,y,z); if(type==='tv')add('plug',x+.6,y,z);
@@ -688,7 +756,7 @@ addEventListener('mouseup',e=>{if(e.button===0)lmb=false;if(e.button===2)rmb=fal
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('mousemove',e=>{if(!locked())return;camera.rotation.y-=e.movementX*.000022*cfg.sens;camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x-e.movementY*.000022*cfg.sens,-1.5,1.5)});
 addEventListener('wheel',e=>wheel+=Math.sign(e.deltaY)*.3);
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&!['range','checkbox'].includes(e.target.type))return;keys[e.code]=true;if(e.code==='Space'){e.preventDefault();document.activeElement.blur()}if(e.repeat)return;if(e.code==='KeyM'){const m=$('menu');m.style.display=m.style.display==='none'?'':'none';document.exitPointerLock()}if(e.code==='KeyQ'){shopMenu.style.display=shopMenu.style.display==='none'?'':'none';document.exitPointerLock()}if(e.code==='KeyF')toggleCar();if(e.code==='KeyE')command('brick');if(e.code==='Backspace')command('reset')});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&!['range','checkbox'].includes(e.target.type))return;keys[e.code]=true;if(e.code==='Space'){e.preventDefault();document.activeElement.blur()}if(e.repeat)return;if(e.code==='KeyM'){const m=$('menu');m.style.display=m.style.display==='none'?'':'none';document.exitPointerLock()}if(e.code==='KeyQ'&&delMode)finishDelete();else if(e.code==='KeyQ'){shopMenu.style.display=shopMenu.style.display==='none'?'':'none';document.exitPointerLock()}if(e.code==='KeyF')toggleCar();if(e.code==='KeyE')command('brick');if(e.code==='Backspace')command('reset')});
 addEventListener('keyup',e=>keys[e.code]=false);
 function move(x,z,dt){
   const f=camera.getWorldDirection(new V()).setY(0).normalize();
@@ -962,7 +1030,7 @@ function localState(dt){
       }
       h.turned=Math.abs(x)>.7;
     }
-    if(h.src.handedness==='left'&&hit(4))toggleShop();
+    if(h.src.handedness==='left'&&hit(4)){if(delMode)finishDelete();else toggleShop()}
     if(h.src.handedness==='left'){const y=!!b[5];if(y&&!prevY){prevY=y;toggleCar()}prevY=y}
     if(h.src.handedness==='right'){if(hit(4))command('brick');if(hit(5))command('reset')}
     h.prev=b;
@@ -973,7 +1041,7 @@ function localState(dt){
     if(vr){
       const h=xr.find(k=>k.src?.handedness===(i?'right':'left'))||xr[i];
       const r=h.grip.getWorldQuaternion(new Q()).multiply(h.turn);
-      return {p:h.grip.getWorldPosition(new V()).toArray(),r:r.toArray(),a:h.c.getWorldQuaternion(new Q()).toArray(),g:h.down.size>0,w:h.rx,u:h.ry};
+      return {p:h.grip.getWorldPosition(new V()).toArray(),r:r.toArray(),a:h.c.getWorldQuaternion(new Q()).toArray(),g:!delMode&&h.down.size>0,w:h.rx,u:h.ry};
     }
     const reach=i&&lmb, p=new V(i?.25:-.25,reach?-.25:-.7,reach?-.55:-.05).applyQuaternion(hq).add(hp);
     return {p:p.toArray(),r:hq.toArray(),a:hq.toArray(),g:!!reach,pc:1,w:wheel+spinY,u:spinX,t:rmb};
@@ -1038,9 +1106,10 @@ function command(c,from=mine,n){
   else if(c==='tvyt')setTube(n);
   else if(c==='reset'&&(cars.forEach((k,i)=>{if(i!==drive&&!taken(i)){[k.x,k.z,k.a]=k.home;k.steer=k.speed=0}}),false)){}
   else if(c==='spawn')spawnItem(n,from);
+  else if(c==='del')removeItems(n);
   else if(c==='break')smash(n);
   else if(c==='reset'){reset();[...broken].forEach(repair)}
-  else if(from&&items.size<280){const p=from.hands[1].p;add('brick',p[0],p[1]+.2,p[2])}
+  else if(from){const p=from.hands[1].p;add('brick',p[0],p[1]+.2,p[2])}
 }
 function remove(id){const o=others.get(id);if(o){scene.remove(o.a.g);others.delete(id)}
   [0,1].forEach(i=>{const k=grips.get(id+':'+i);if(k?.o)k.o.body.type=CANNON.Body.DYNAMIC;grips.delete(id+':'+i)})}
@@ -1103,7 +1172,7 @@ renderer.setAnimationLoop(()=>{
     plugs(); world.step(dt/2); world.step(dt/2);
     items.forEach(o=>{o.mesh.position.copy(o.body.position);o.mesh.quaternion.copy(o.body.quaternion)});
   }
-  others.forEach((o,id)=>{pose(o.a,shown(id,o.s));o.tag.position.copy(o.a.head.position).y+=.35}); wires(); mow(); dots(); music();
+  others.forEach((o,id)=>{pose(o.a,shown(id,o.s));o.tag.position.copy(o.a.head.position).y+=.35}); wires(); mow(); dots(); deleteFrame(); music();
   timer+=dt;
   if(timer>.05){
     timer=0;
